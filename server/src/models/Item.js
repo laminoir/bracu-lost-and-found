@@ -1,0 +1,20 @@
+import mongoose from 'mongoose';
+import { CATEGORIES, ITEM_TYPES } from '../validators.js';
+
+const itemSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: ITEM_TYPES, required: true },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, required: true, trim: true },
+    category: { type: String, enum: CATEGORIES, required: true },
+    location: { type: String, required: true, trim: true },
+    date: { type: Date, default: Date.now },
+    status: { type: String, enum: ['open', 'resolved'], default: 'open' },
+    reporter: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { timestamps: true },
+);
+
+itemSchema.index({ title: 'text', description: 'text', location: 'text' });
+
+export default mongoose.model('Item', itemSchema);
