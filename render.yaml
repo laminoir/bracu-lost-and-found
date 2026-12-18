@@ -3,6 +3,7 @@ services:
     name: bracu-lost-and-found-api
     runtime: node
     rootDir: server
+    autoDeployTrigger: commit
     plan: free
     buildCommand: npm ci
     startCommand: npm start
@@ -19,6 +20,7 @@ services:
     name: bracu-lost-and-found
     runtime: static
     rootDir: client
+    autoDeployTrigger: commit
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
