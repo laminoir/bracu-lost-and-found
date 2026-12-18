@@ -4,6 +4,26 @@ A MERN web app where BRAC University students report lost items, post found item
 
 **Stack:** MongoDB · Express · React (Vite) · Node.js
 
+## Screenshots
+
+Sample data only.
+
+**Browse, search and filter**
+
+![Home page with search and filters](docs/screenshots/home.jpg)
+
+**Report a lost or found item** (finders can add a question only the owner can answer)
+
+![Report an item form](docs/screenshots/report-item.jpg)
+
+**Finder's view: review claims on a found item**
+
+![Item page with claims section](docs/screenshots/item-claims.jpg)
+
+**Match notifications**
+
+![Notifications page](docs/screenshots/notifications.jpg)
+
 ## Features (working now)
 
 - Register with a BRACU email only (`@bracu.ac.bd` or `@g.bracu.ac.bd`) and **verify it by link** before you can sign in; passwords hashed with bcrypt, JWT sessions
