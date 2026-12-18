@@ -1,5 +1,9 @@
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { api } from './api.js';
 import { useAuth } from './auth.jsx';
+import Notifications from './pages/Notifications.jsx';
+import Verify from './pages/Verify.jsx';
 import Home from './pages/Home.jsx';
 import ItemDetail from './pages/ItemDetail.jsx';
 import ReportItem from './pages/ReportItem.jsx';
@@ -11,8 +15,21 @@ function RequireAuth({ children }) {
   return user ? children : <Navigate to="/login" replace />;
 }
 
+function useUnreadCount(user) {
+  const [unread, setUnread] = useState(0);
+  const location = useLocation();
+  useEffect(() => {
+    if (!user) return setUnread(0);
+    api('/notifications')
+      .then((d) => setUnread(d.unread))
+      .catch(() => setUnread(0));
+  }, [user, location.pathname]);
+  return unread;
+}
+
 export default function App() {
   const { user, logout } = useAuth();
+  const unread = useUnreadCount(user);
   return (
     <>
       <header className="nav">
@@ -23,6 +40,9 @@ export default function App() {
           <Link to="/report">Report an item</Link>
           {user ? (
             <>
+              <Link to="/notifications">
+                Notifications{unread > 0 && <span className="badge">{unread}</span>}
+              </Link>
               <span className="muted">{user.name}</span>
               <button className="link" onClick={logout}>
                 Sign out
@@ -45,6 +65,15 @@ export default function App() {
               </RequireAuth>
             }
           />
+          <Route
+            path="/notifications"
+            element={
+              <RequireAuth>
+                <Notifications />
+              </RequireAuth>
+            }
+          />
+          <Route path="/verify" element={<Verify />} />
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="*" element={<p>Page not found.</p>} />

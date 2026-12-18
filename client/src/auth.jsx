@@ -16,18 +16,21 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  async function authenticate(path, body) {
-    const d = await api(path, { method: 'POST', body });
-    setToken(d.token);
-    setUser(d.user);
-  }
-
   const value = {
     user,
     loading,
-    login: (email, password) => authenticate('/auth/login', { email, password }),
-    register: (name, email, password) => authenticate('/auth/register', { name, email, password }),
-    logout: () => {
+    async login(email, password) {
+      const d = await api('/auth/login', { method: 'POST', body: { email, password } });
+      setToken(d.token);
+      setUser(d.user);
+    },
+    // Registering does not sign you in: the email must be verified first.
+    async register(name, email, password) {
+      const d = await api('/auth/register', { method: 'POST', body: { name, email, password } });
+      return d.message;
+    },
+    resend: (email) => api('/auth/resend', { method: 'POST', body: { email } }),
+    logout() {
       setToken(null);
       setUser(null);
     },

@@ -9,6 +9,8 @@ const itemSchema = new mongoose.Schema(
     category: { type: String, enum: CATEGORIES, required: true },
     location: { type: String, required: true, trim: true },
     date: { type: Date, default: Date.now },
+    // For found items: a question only the real owner could answer.
+    verificationQuestion: { type: String, trim: true, maxlength: 200 },
     status: { type: String, enum: ['open', 'resolved'], default: 'open' },
     reporter: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },

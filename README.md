@@ -6,10 +6,12 @@ A MERN web app where BRAC University students report lost items, post found item
 
 ## Features (working now)
 
-- Register and sign in with a BRACU email only (`@bracu.ac.bd` or `@g.bracu.ac.bd`), passwords hashed with bcrypt, JWT sessions
+- Register with a BRACU email only (`@bracu.ac.bd` or `@g.bracu.ac.bd`) and **verify it by link** before you can sign in; passwords hashed with bcrypt, JWT sessions
 - Report a lost or found item (category, place, date, description)
 - Browse, text-search, and filter by lost/found and category
 - Reporter contact details are shown only to signed-in students
+- **Ownership check:** a finder can add a question only the owner could answer; claimants answer it, the finder approves or rejects, and contact details are shared only after approval
+- **Match notifications:** a new lost/found post that looks like an open post of the opposite type (same category, similar words) notifies both students; claim decisions notify too. A bell badge shows unread count
 - Reporter can mark an item resolved or delete it
 
 ## Run it
@@ -29,26 +31,34 @@ npm install
 npm run dev               # http://localhost:5173
 ```
 
-Tests (validators and auth middleware): `cd server && npm test`
+**Verification emails** are printed in the API console in development (see `server/src/mailer.js`); replace that one function with nodemailer or any provider to send real email. Copy the link from the console to verify an account.
+
+Tests (validators, auth middleware, matching, tokens): `cd server && npm test`
 
 ## API
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/auth/register` | no | Create account (BRACU email only) |
-| POST | `/api/auth/login` | no | Sign in |
+| POST | `/api/auth/register` | no | Create account (BRACU email only), sends verification link |
+| GET | `/api/auth/verify?token=` | no | Confirm email |
+| POST | `/api/auth/resend` | no | Send a new verification link |
+| POST | `/api/auth/login` | no | Sign in (verified accounts only) |
 | GET | `/api/auth/me` | yes | Current user |
 | GET | `/api/items?q=&type=&category=&status=` | no | Search and filter items |
 | GET | `/api/items/:id` | no | One item |
-| GET | `/api/items/:id/contact` | yes | Reporter name and email |
+| GET | `/api/items/:id/contact` | yes | Reporter name and email (needs an approved claim if the item has a question) |
+| POST | `/api/items/:id/claims` | yes | Answer the finder's question |
+| GET | `/api/items/:id/claims` | finder | Review claims |
+| PATCH | `/api/items/:id/claims/:claimId` | finder | Approve or reject |
+| GET | `/api/notifications` | yes | Your notifications |
+| PATCH | `/api/notifications/read-all` | yes | Mark all read |
 | POST | `/api/items` | yes | Report an item |
 | PATCH | `/api/items/:id/resolve` | reporter | Mark resolved |
 | DELETE | `/api/items/:id` | reporter | Delete |
 
 ## Not built yet (next steps)
 
-1. **Email verification.** Sign-up currently checks the email *domain*, not that the student owns the inbox. Add a verification link sent by email before an account can post.
-2. **Ownership verification.** A claim flow where the claimant answers a question only the owner would know, and the finder approves it before contact details are shared.
-3. **Match notifications.** When a new "found" post matches an open "lost" post (same category, similar words), notify the owner.
-4. **Photos.** Image upload for items; optional image-based matching later.
-5. **Integration tests** against a test database (for example `mongodb-memory-server`).
+1. **Real email delivery.** Verification links are logged to the console until a mail provider is plugged in.
+2. **Photos.** Image upload for items; optional image-based matching later.
+3. **Database-backed tests.** The pure logic is tested; routes still need integration tests against a test database (for example `mongodb-memory-server`).
+4. **Smarter matching.** Today it is word overlap within a category; synonyms or embeddings would catch more.

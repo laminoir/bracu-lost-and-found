@@ -4,10 +4,11 @@ import { useAuth } from '../auth.jsx';
 
 export default function AuthPage({ mode }) {
   const isRegister = mode === 'register';
-  const { login, register } = useAuth();
+  const { login, register, resend } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -16,14 +17,27 @@ export default function AuthPage({ mode }) {
     e.preventDefault();
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      if (isRegister) await register(form.name, form.email, form.password);
-      else await login(form.email, form.password);
-      navigate('/');
+      if (isRegister) {
+        setNotice(await register(form.name, form.email, form.password));
+      } else {
+        await login(form.email, form.password);
+        navigate('/');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendAgain() {
+    try {
+      const d = await resend(form.email);
+      setNotice(d.message);
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -45,7 +59,13 @@ export default function AuthPage({ mode }) {
         <input type="password" value={form.password} onChange={set('password')} minLength={8} required />
       </label>
       {error && <p className="error">{error}</p>}
+      {notice && <p className="notice">{notice}</p>}
       <button disabled={busy}>{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}</button>
+      {!isRegister && error.includes('Verify your email') && (
+        <button type="button" className="link" onClick={sendAgain}>
+          Send the verification link again
+        </button>
+      )}
       <p className="muted">
         {isRegister ? (
           <>

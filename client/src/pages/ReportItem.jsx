@@ -11,6 +11,7 @@ export default function ReportItem() {
     category: CATEGORIES[0],
     location: '',
     date: new Date().toISOString().slice(0, 10),
+    verificationQuestion: '',
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,6 +72,18 @@ export default function ReportItem() {
         Date
         <input type="date" value={form.date} onChange={set('date')} />
       </label>
+      {form.type === 'found' && (
+        <label>
+          Question only the owner can answer (optional)
+          <input
+            value={form.verificationQuestion}
+            onChange={set('verificationQuestion')}
+            maxLength={200}
+            placeholder="What sticker is on the back?"
+          />
+          <small className="muted">You will approve a claim before your contact details are shared.</small>
+        </label>
+      )}
       {error && <p className="error">{error}</p>}
       <button disabled={busy}>{busy ? 'Posting…' : 'Post'}</button>
     </form>

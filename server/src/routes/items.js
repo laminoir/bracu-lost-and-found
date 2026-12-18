@@ -2,8 +2,28 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import Item from '../models/Item.js';
 import User from '../models/User.js';
+import Claim from '../models/Claim.js';
+import Notification from '../models/Notification.js';
 import { requireAuth } from '../middleware/auth.js';
 import { CATEGORIES, ITEM_TYPES, validateItem } from '../validators.js';
+import { MATCH_THRESHOLD, scoreMatch } from '../matching.js';
+
+// Tell both reporters when a new post looks like an open post of the opposite type.
+async function notifyMatches(item) {
+  const candidates = await Item.find({
+    status: 'open',
+    type: item.type === 'lost' ? 'found' : 'lost',
+    category: item.category,
+    reporter: { $ne: item.reporter },
+  }).limit(200);
+  for (const other of candidates) {
+    if (scoreMatch(item, other) < MATCH_THRESHOLD) continue;
+    await Notification.insertMany([
+      { user: other.reporter, item: item._id, message: `A new ${item.type} post may match your "${other.title}": ${item.title}` },
+      { user: item.reporter, item: other._id, message: `Your "${item.title}" may match an existing ${other.type} post: ${other.title}` },
+    ]);
+  }
+}
 
 const router = Router();
 
@@ -20,6 +40,7 @@ function shape(item) {
     location: item.location,
     date: item.date,
     status: item.status,
+    hasQuestion: Boolean(item.verificationQuestion),
     createdAt: item.createdAt,
     reporter: reporter ? { id: reporter._id, name: reporter.name } : { id: item.reporter },
   };
@@ -70,13 +91,105 @@ router.get('/:id', checkId, async (req, res, next) => {
   }
 });
 
-// Only signed-in BRACU students can see how to contact the reporter.
+// Signed-in students only. If the finder set a verification question, the
+// requester needs an approved claim before the reporter's details are shown.
 router.get('/:id/contact', requireAuth, checkId, async (req, res, next) => {
   try {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Item not found.' });
+    const isOwner = String(item.reporter) === String(req.userId);
+    if (item.verificationQuestion && !isOwner) {
+      const claim = await Claim.findOne({ item: item._id, claimant: req.userId });
+      if (!claim || claim.status !== 'approved') {
+        return res.status(403).json({
+          error: 'Answer the finder\'s question first.',
+          needsClaim: true,
+          question: item.verificationQuestion,
+          claimStatus: claim ? claim.status : null,
+        });
+      }
+    }
     const reporter = await User.findById(item.reporter);
     res.json({ name: reporter.name, email: reporter.email });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Claimant answers the verification question (one claim per student per item).
+router.post('/:id/claims', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item || !item.verificationQuestion) return res.status(404).json({ error: 'Nothing to claim here.' });
+    if (String(item.reporter) === String(req.userId)) {
+      return res.status(400).json({ error: 'You posted this item.' });
+    }
+    const answer = String(req.body.answer || '').trim();
+    if (answer.length < 2) return res.status(400).json({ error: 'Write your answer.' });
+    const claim = await Claim.findOneAndUpdate(
+      { item: item._id, claimant: req.userId },
+      { answer: answer.slice(0, 500), status: 'pending' },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+    await Notification.create({
+      user: item.reporter,
+      item: item._id,
+      message: `Someone answered the question on "${item.title}". Review their claim.`,
+    });
+    res.status(201).json({ claim: { id: claim._id, status: claim.status } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Finder reviews claims on their own item.
+router.get('/:id/claims', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (String(item.reporter) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Only the finder can see claims.' });
+    }
+    const claims = await Claim.find({ item: item._id }).populate('claimant', 'name email').sort({ createdAt: -1 });
+    res.json({
+      question: item.verificationQuestion,
+      claims: claims.map((c) => ({
+        id: c._id,
+        answer: c.answer,
+        status: c.status,
+        claimant: { name: c.claimant.name, email: c.claimant.email },
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/claims/:claimId', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const status = req.body.status;
+    if (!['approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Status must be approved or rejected.' });
+    }
+    if (!mongoose.isValidObjectId(req.params.claimId)) return res.status(404).json({ error: 'Claim not found.' });
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (String(item.reporter) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Only the finder can decide.' });
+    }
+    const claim = await Claim.findOne({ _id: req.params.claimId, item: item._id });
+    if (!claim) return res.status(404).json({ error: 'Claim not found.' });
+    claim.status = status;
+    await claim.save();
+    await Notification.create({
+      user: claim.claimant,
+      item: item._id,
+      message:
+        status === 'approved'
+          ? `Your claim on "${item.title}" was approved. You can now contact the finder.`
+          : `Your claim on "${item.title}" was not approved.`,
+    });
+    res.json({ claim: { id: claim._id, status: claim.status } });
   } catch (err) {
     next(err);
   }
@@ -86,7 +199,7 @@ router.post('/', requireAuth, async (req, res, next) => {
   try {
     const errors = validateItem(req.body);
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-    const { type, title, description, category, location, date } = req.body;
+    const { type, title, description, category, location, date, verificationQuestion } = req.body;
     const item = await Item.create({
       type,
       title,
@@ -94,8 +207,10 @@ router.post('/', requireAuth, async (req, res, next) => {
       category,
       location,
       date: date || undefined,
+      verificationQuestion: type === 'found' && verificationQuestion ? String(verificationQuestion).trim() : undefined,
       reporter: req.userId,
     });
+    await notifyMatches(item).catch((e) => console.error('match notification failed', e));
     res.status(201).json({ item: shape(item) });
   } catch (err) {
     next(err);
