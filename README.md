@@ -6,7 +6,7 @@ A MERN web app where BRAC University students report lost items, post found item
 
 ## Screenshots
 
-Sample data only.
+Sample data only: the posts are made up, set at real BRAC University campus places (Merul Badda campus).
 
 **Browse, search and filter**
 

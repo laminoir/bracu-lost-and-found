@@ -66,7 +66,7 @@ export default function ReportItem() {
       </label>
       <label>
         Where
-        <input value={form.location} onChange={set('location')} placeholder="UB1, 4th floor" required />
+        <input value={form.location} onChange={set('location')} placeholder="Ayesha Abed Library" required />
       </label>
       <label>
         Date
