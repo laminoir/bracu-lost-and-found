@@ -131,6 +131,7 @@ export default function ItemDetail() {
   const isOwner = user && String(user.id) === String(item.reporter.id);
 
   async function resolve() {
+    if (!window.confirm('Mark this item as returned / resolved? It will be hidden from the list and cannot be reopened.')) return;
     try {
       const d = await api(`/items/${id}/resolve`, { method: 'PATCH' });
       setItem(d.item);
