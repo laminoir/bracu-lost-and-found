@@ -11,6 +11,20 @@ services:
       - key: MONGODB_URI
         sync: false
       - key: CLIENT_ORIGIN
-        sync: false
+        value: https://bracu-lost-and-found.onrender.com
       - key: JWT_SECRET
         generateValue: true
+
+  - type: web
+    name: bracu-lost-and-found
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://bracu-lost-and-found-api.onrender.com
