@@ -33,7 +33,7 @@ npm run dev               # http://localhost:5173
 
 **Verification emails** are printed in the API console in development (see `server/src/mailer.js`); replace that one function with nodemailer or any provider to send real email. Copy the link from the console to verify an account.
 
-Tests (validators, auth middleware, matching, tokens): `cd server && npm test`
+Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
 
 ## API
 
@@ -60,5 +60,4 @@ Tests (validators, auth middleware, matching, tokens): `cd server && npm test`
 
 1. **Real email delivery.** Verification links are logged to the console until a mail provider is plugged in.
 2. **Photos.** Image upload for items; optional image-based matching later.
-3. **Database-backed tests.** The pure logic is tested; routes still need integration tests against a test database (for example `mongodb-memory-server`).
-4. **Smarter matching.** Today it is word overlap within a category; synonyms or embeddings would catch more.
+3. **Smarter matching.** Today it is word overlap within a category; synonyms or embeddings would catch more.
