@@ -1,5 +1,7 @@
 # BRACU Lost & Found
 
+[![CI](https://github.com/laminoir/bracu-lost-and-found/actions/workflows/ci.yml/badge.svg)](https://github.com/laminoir/bracu-lost-and-found/actions/workflows/ci.yml)
+
 A MERN web app where BRAC University students report lost items, post found items, search and filter, and contact the reporter.
 
 **Stack:** MongoDB · Express · React (Vite) · Node.js
@@ -56,6 +58,14 @@ If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.en
 **Verification emails** are printed in the API console in development (see `server/src/mailer.js`); replace that one function with nodemailer or any provider to send real email. Copy the link from the console to verify an account.
 
 Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
+
+## Deploy
+
+1. **Database:** create a free MongoDB Atlas cluster and copy its connection string.
+2. **API (Render or Railway):** root directory `server`, build `npm ci`, start `npm start`. Set `MONGODB_URI`, `JWT_SECRET` and `CLIENT_ORIGIN` (the client URL from step 3).
+3. **Client (Vercel or Netlify):** root directory `client`, build `npm run build`, output `dist`. Set `VITE_API_URL` to the API URL from step 2 (no trailing slash).
+
+Then add the live link at the top of this README.
 
 ## API
 
