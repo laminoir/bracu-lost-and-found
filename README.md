@@ -31,6 +31,8 @@ npm install
 npm run dev               # http://localhost:5173
 ```
 
+If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.env` and start the client with `API_URL=http://localhost:5055 npm run dev`.
+
 **Verification emails** are printed in the API console in development (see `server/src/mailer.js`); replace that one function with nodemailer or any provider to send real email. Copy the link from the console to verify an account.
 
 Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
