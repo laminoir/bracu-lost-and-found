@@ -1,3 +1,4 @@
+// Entry point. Render redeploys the site automatically when files in client/ change.
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
