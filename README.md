@@ -62,8 +62,8 @@ Tests: `cd server && npm test` runs unit tests plus an end-to-end API test again
 ## Deploy
 
 1. **Database:** create a free MongoDB Atlas cluster and copy its connection string.
-2. **API (Render or Railway):** root directory `server`, build `npm ci`, start `npm start`. Set `MONGODB_URI`, `JWT_SECRET` and `CLIENT_ORIGIN` (the client URL from step 3).
-3. **Client (Vercel or Netlify):** root directory `client`, build `npm run build`, output `dist`. Set `VITE_API_URL` to the API URL from step 2 (no trailing slash).
+2. **API (Render or Railway):** root directory `server`, build `npm ci`, start `npm start`. Set `MONGODB_URI` and `CLIENT_ORIGIN` (the client URL from step 3). On Render, `render.yaml` in the repo root sets this up as a Blueprint and generates `JWT_SECRET` for you; elsewhere set `JWT_SECRET` to a long random string.
+3. **Client (Vercel or Netlify):** root directory `client`, build `npm run build`, output `dist`. Set `VITE_API_URL` to the API URL from step 2 (no trailing slash). `client/vercel.json` makes page refreshes work with client-side routing.
 
 Then add the live link at the top of this README.
 
