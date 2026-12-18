@@ -4,6 +4,8 @@
 
 A MERN web app where BRAC University students report lost items, post found items, search and filter, and contact the reporter.
 
+**Live demo:** [https://bracu-lost-and-found-03u9.onrender.com](https://bracu-lost-and-found-03u9.onrender.com) (free tier: the first load can take ~50 seconds to wake up)
+
 **Stack:** MongoDB · Express · React (Vite) · Node.js
 
 ## Screenshots
