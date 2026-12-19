@@ -60,6 +60,7 @@ export default function Home() {
               {item.category} · {item.location}
             </p>
             <p className="muted">{new Date(item.date).toLocaleDateString()}</p>
+            {item.reward && <p>Reward: {item.reward}</p>}
           </li>
         ))}
       </ul>

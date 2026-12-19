@@ -37,6 +37,7 @@ Sample data only: the posts are made up, set at real BRAC University campus plac
 - **Ownership check:** a finder can add a question only the owner could answer; claimants answer it, the finder approves or rejects, and contact details are shared only after approval
 - **Match notifications:** a new lost/found post that looks like an open post of the opposite type (same category, similar words) notifies both students; claim decisions notify too. A bell badge shows unread count
 - Reporter can mark an item resolved or delete it
+- **Rewards and points:** an owner can offer an optional reward (on a lost post, or when claiming a found item). The finder earns 10 points once per item, when the owner with the approved claim confirms they got it back
 
 ## Run it
 
@@ -83,6 +84,8 @@ Then add the live link at the top of this README.
 | GET | `/api/items/:id/contact` | yes | Reporter name and email (needs an approved claim if the item has a question) |
 | POST | `/api/items/:id/claims` | yes | Answer the finder's question |
 | GET | `/api/items/:id/claims` | finder | Review claims |
+| GET | `/api/items/:id/my-claim` | yes | Your own claim and its status |
+| POST | `/api/items/:id/received` | approved claimant | Confirm the return; gives the finder points |
 | PATCH | `/api/items/:id/claims/:claimId` | finder | Approve or reject |
 | GET | `/api/notifications` | yes | Your notifications |
 | PATCH | `/api/notifications/read-all` | yes | Mark all read |

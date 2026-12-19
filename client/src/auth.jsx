@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
 
 const AuthContext = createContext(null);
@@ -16,9 +16,18 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
+  // Points change when someone else confirms a return, so they are re-read.
+  const refresh = useCallback(() => {
+    if (!getToken()) return;
+    api('/auth/me')
+      .then((d) => setUser(d.user))
+      .catch(() => {});
+  }, []);
+
   const value = {
     user,
     loading,
+    refresh,
     async login(email, password) {
       const d = await api('/auth/login', { method: 'POST', body: { email, password } });
       setToken(d.token);

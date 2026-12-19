@@ -5,10 +5,11 @@ import { requireAuth, signToken } from '../middleware/auth.js';
 import { validateRegistration } from '../validators.js';
 import { hashToken, makeVerificationToken } from '../tokens.js';
 import { sendMail } from '../mailer.js';
+import { pointsFor } from '../points.js';
 
 const router = Router();
 
-const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email });
+const publicUser = async (u) => ({ id: u._id, name: u.name, email: u.email, points: await pointsFor(u._id) });
 const clientOrigin = () => process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
 async function sendVerification(user) {
@@ -78,7 +79,7 @@ router.post('/login', async (req, res, next) => {
     if (!user.verified) {
       return res.status(403).json({ error: 'Verify your email first. Check your BRACU inbox.' });
     }
-    res.json({ token: signToken(user.id), user: publicUser(user) });
+    res.json({ token: signToken(user.id), user: await publicUser(user) });
   } catch (err) {
     next(err);
   }
@@ -88,7 +89,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await User.findById(req.userId);
     if (!user || !user.verified) return res.status(401).json({ error: 'Account not found.' });
-    res.json({ user: publicUser(user) });
+    res.json({ user: await publicUser(user) });
   } catch (err) {
     next(err);
   }

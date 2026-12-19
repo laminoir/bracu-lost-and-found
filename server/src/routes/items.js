@@ -4,6 +4,8 @@ import Item from '../models/Item.js';
 import User from '../models/User.js';
 import Claim from '../models/Claim.js';
 import Notification from '../models/Notification.js';
+import Reward from '../models/Reward.js';
+import { POINTS_PER_RETURN, pointsFor } from '../points.js';
 import { requireAuth } from '../middleware/auth.js';
 import { CATEGORIES, ITEM_TYPES, validateItem } from '../validators.js';
 import { MATCH_THRESHOLD, scoreMatch } from '../matching.js';
@@ -27,6 +29,9 @@ async function notifyMatches(item) {
 
 const router = Router();
 
+// Optional free text describing what the owner will give the finder.
+const cleanReward = (value) => (typeof value === 'string' && value.trim().slice(0, 200)) || undefined;
+
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function shape(item) {
@@ -41,6 +46,7 @@ function shape(item) {
     date: item.date,
     status: item.status,
     hasQuestion: Boolean(item.verificationQuestion),
+    reward: item.reward,
     createdAt: item.createdAt,
     reporter: reporter ? { id: reporter._id, name: reporter.name } : { id: item.reporter },
   };
@@ -85,7 +91,10 @@ router.get('/:id', checkId, async (req, res, next) => {
   try {
     const item = await Item.findById(req.params.id).populate('reporter', 'name');
     if (!item) return res.status(404).json({ error: 'Item not found.' });
-    res.json({ item: shape(item) });
+    const shaped = shape(item);
+    if (shaped.reporter.name) shaped.reporter.points = await pointsFor(shaped.reporter.id);
+    shaped.returned = Boolean(await Reward.exists({ item: item._id }));
+    res.json({ item: shaped });
   } catch (err) {
     next(err);
   }
@@ -124,11 +133,14 @@ router.post('/:id/claims', requireAuth, checkId, async (req, res, next) => {
     if (String(item.reporter) === String(req.userId)) {
       return res.status(400).json({ error: 'You posted this item.' });
     }
+    if (await Reward.exists({ item: item._id })) {
+      return res.status(409).json({ error: 'This item has already been returned.' });
+    }
     const answer = String(req.body.answer || '').trim();
     if (answer.length < 2) return res.status(400).json({ error: 'Write your answer.' });
     const claim = await Claim.findOneAndUpdate(
       { item: item._id, claimant: req.userId },
-      { answer: answer.slice(0, 500), status: 'pending' },
+      { answer: answer.slice(0, 500), reward: cleanReward(req.body.reward) || null, status: 'pending' },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
     await Notification.create({
@@ -137,6 +149,49 @@ router.post('/:id/claims', requireAuth, checkId, async (req, res, next) => {
       message: `Someone answered the question on "${item.title}". Review their claim.`,
     });
     res.status(201).json({ claim: { id: claim._id, status: claim.status } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The signed-in student's own claim, so the page can offer "I got it back".
+router.get('/:id/my-claim', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const claim = await Claim.findOne({ item: req.params.id, claimant: req.userId });
+    res.json({ claim: claim ? { id: claim._id, status: claim.status, reward: claim.reward } : null });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The owner confirms the item is back in their hands, which gives the finder
+// points. Deliberately not done at approval time: the finder is the one who
+// approves, so that would let them award points to themselves.
+router.post('/:id/received', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (String(item.reporter) === String(req.userId)) {
+      return res.status(403).json({ error: 'You cannot give points to yourself.' });
+    }
+    const claim = await Claim.findOne({ item: item._id, claimant: req.userId, status: 'approved' });
+    if (!claim) return res.status(403).json({ error: 'You need an approved claim on this item.' });
+    try {
+      await Reward.create({ item: item._id, finder: item.reporter, owner: req.userId, points: POINTS_PER_RETURN });
+    } catch (e) {
+      if (e.code === 11000) return res.status(409).json({ error: 'Points were already given for this item.' });
+      throw e;
+    }
+    item.status = 'resolved';
+    await item.save();
+    await Notification.create({
+      user: item.reporter,
+      item: item._id,
+      message: `The owner confirmed they got "${item.title}" back. You earned ${POINTS_PER_RETURN} points.${
+        claim.reward ? ` Their reward offer: ${claim.reward}` : ''
+      }`,
+    });
+    res.status(201).json({ points: POINTS_PER_RETURN });
   } catch (err) {
     next(err);
   }
@@ -151,13 +206,15 @@ router.get('/:id/claims', requireAuth, checkId, async (req, res, next) => {
       return res.status(403).json({ error: 'Only the finder can see claims.' });
     }
     const claims = await Claim.find({ item: item._id }).populate('claimant', 'name email').sort({ createdAt: -1 });
+    const points = await Promise.all(claims.map((c) => pointsFor(c.claimant._id)));
     res.json({
       question: item.verificationQuestion,
-      claims: claims.map((c) => ({
+      claims: claims.map((c, i) => ({
         id: c._id,
         answer: c.answer,
+        reward: c.reward,
         status: c.status,
-        claimant: { name: c.claimant.name, email: c.claimant.email },
+        claimant: { name: c.claimant.name, email: c.claimant.email, points: points[i] },
       })),
     });
   } catch (err) {
@@ -179,6 +236,9 @@ router.patch('/:id/claims/:claimId', requireAuth, checkId, async (req, res, next
     }
     const claim = await Claim.findOne({ _id: req.params.claimId, item: item._id });
     if (!claim) return res.status(404).json({ error: 'Claim not found.' });
+    if (await Reward.exists({ item: item._id })) {
+      return res.status(409).json({ error: 'This item has already been returned.' });
+    }
     claim.status = status;
     await claim.save();
     await Notification.create({
@@ -199,7 +259,7 @@ router.post('/', requireAuth, async (req, res, next) => {
   try {
     const errors = validateItem(req.body);
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-    const { type, title, description, category, location, date, verificationQuestion } = req.body;
+    const { type, title, description, category, location, date, verificationQuestion, reward } = req.body;
     const item = await Item.create({
       type,
       title,
@@ -208,6 +268,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       location,
       date: date || undefined,
       verificationQuestion: type === 'found' && verificationQuestion ? String(verificationQuestion).trim() : undefined,
+      reward: type === 'lost' ? cleanReward(reward) : undefined,
       reporter: req.userId,
     });
     await notifyMatches(item).catch((e) => console.error('match notification failed', e));
