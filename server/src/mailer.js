@@ -1,27 +1,25 @@
-// Sends through Brevo's HTTPS API when BREVO_API_KEY and MAIL_FROM are set.
-// (HTTPS rather than SMTP, because free hosts often block SMTP ports.)
+// Sends from a Gmail account through a small Google Apps Script (gmail-relay.gs)
+// when GMAIL_RELAY_URL and GMAIL_RELAY_SECRET are set. It goes over HTTPS
+// because free hosts often block SMTP ports.
 // Without them, the email is printed to the server console for development.
 const consoleTransport = async ({ to, subject, text }) => {
   console.log(`\n--- email to ${to} ---\nSubject: ${subject}\n${text}\n--- end email ---\n`);
 };
 
-const brevoTransport = async ({ to, subject, text }) => {
-  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+const gmailTransport = async ({ to, subject, text }) => {
+  const res = await fetch(process.env.GMAIL_RELAY_URL, {
     method: 'POST',
-    headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sender: { name: 'BRACU Lost & Found', email: process.env.MAIL_FROM },
-      to: [{ email: to }],
-      subject,
-      textContent: text,
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ secret: process.env.GMAIL_RELAY_SECRET, to, subject, text }),
   });
-  if (!res.ok) throw new Error(`Email was not sent (Brevo answered ${res.status}).`);
+  // The script answers 200 even when it refuses, so the body is what counts.
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(`Email was not sent (relay answered ${res.status}).`);
 };
 
 // Read the settings at send time, so they are picked up after .env has loaded.
 const defaultTransport = (message) =>
-  (process.env.BREVO_API_KEY && process.env.MAIL_FROM ? brevoTransport : consoleTransport)(message);
+  (process.env.GMAIL_RELAY_URL && process.env.GMAIL_RELAY_SECRET ? gmailTransport : consoleTransport)(message);
 
 let transport = defaultTransport;
 
