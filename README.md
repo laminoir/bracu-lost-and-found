@@ -28,6 +28,10 @@ Sample data only: the posts are made up, set at real BRAC University campus plac
 
 ![Notifications page](docs/screenshots/notifications.jpg)
 
+**Points and leaderboard for returns**
+
+![Top finders leaderboard](docs/screenshots/leaderboard.jpg)
+
 ## Features (working now)
 
 - Register with a BRACU email only (`@bracu.ac.bd` or `@g.bracu.ac.bd`) and **verify it by link** before you can sign in; passwords hashed with bcrypt, JWT sessions
