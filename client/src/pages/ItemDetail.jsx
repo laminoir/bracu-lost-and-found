@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import Confetti from '../Confetti.jsx';
+import ContactFields from '../ContactFields.jsx';
+import ClaimWindow from '../ClaimWindow.jsx';
 
 function Claims({ itemId }) {
   const [data, setData] = useState(null);
@@ -55,6 +57,46 @@ function Claims({ itemId }) {
         </div>
       ))}
     </section>
+  );
+}
+
+// The reporter's phone, social link and collection note.
+function ContactEditor({ itemId, hasQuestion }) {
+  const [values, setValues] = useState({ phone: '', social: '', pickup: '' });
+  const [status, setStatus] = useState('');
+
+  const fill = (d) => setValues({ phone: d.phone || '', social: d.social || '', pickup: d.pickup || '' });
+
+  useEffect(() => {
+    api(`/items/${itemId}/contact`)
+      .then(fill)
+      .catch(() => {});
+  }, [itemId]);
+
+  async function save(e) {
+    e.preventDefault();
+    try {
+      fill(await api(`/items/${itemId}/contact`, { method: 'PATCH', body: values }));
+      setStatus('Saved.');
+    } catch (err) {
+      setStatus(err.message);
+    }
+  }
+
+  return (
+    <form className="form" onSubmit={save}>
+      <h2>Your contact details</h2>
+      <ContactFields
+        values={values}
+        restricted={hasQuestion}
+        onChange={(key, value) => {
+          setValues((v) => ({ ...v, [key]: value }));
+          setStatus('');
+        }}
+      />
+      {status && <p className="muted">{status}</p>}
+      <button>Save details</button>
+    </form>
   );
 }
 
@@ -130,6 +172,27 @@ function ContactPanel({ itemId, returned, onReturned }) {
       <>
       <p className="notice">
         Contact {contact.name}: <a href={`mailto:${contact.email}`}>{contact.email}</a>
+        {contact.phone && (
+          <>
+            <br />
+            Phone: <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>
+          </>
+        )}
+        {contact.social && (
+          <>
+            <br />
+            Social:{' '}
+            <a href={contact.social} target="_blank" rel="noopener noreferrer">
+              {contact.social}
+            </a>
+          </>
+        )}
+        {contact.pickup && (
+          <>
+            <br />
+            <strong>How to collect:</strong> {contact.pickup}
+          </>
+        )}
         <br />
         <small>Ask for details only the real owner would know before handing anything over.</small>
       </p>
@@ -160,7 +223,7 @@ function ContactPanel({ itemId, returned, onReturned }) {
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <button onClick={showContact}>Contact the reporter</button>
+      <button onClick={showContact}>Contact and collection details</button>
       {confirmPanel}
     </>
   );
@@ -197,6 +260,16 @@ export default function ItemDetail() {
     }
   }
 
+  async function handover() {
+    if (!window.confirm('Confirm you gave this item to the official Lost & Found desk? This cannot be undone.')) return;
+    try {
+      await api(`/items/${id}/handover`, { method: 'PATCH' });
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
   async function remove() {
     if (!window.confirm('Delete this post?')) return;
     try {
@@ -221,6 +294,7 @@ export default function ItemDetail() {
         Posted by {item.reporter.name || 'a BRACU student'}
         {item.reporter.name && ` · ${item.reporter.points} pts`}
       </p>
+      <ClaimWindow item={item} isOwner={isOwner} onHandover={handover} />
       {item.reward && (
         <p className="notice">
           Reward offered: {item.reward}
@@ -242,6 +316,7 @@ export default function ItemDetail() {
               Delete
             </button>
           </div>
+          {item.status === 'open' && <ContactEditor itemId={id} hasQuestion={item.hasQuestion} />}
           {item.hasQuestion && <Claims itemId={id} />}
         </>
       ) : user ? (

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, CATEGORIES } from '../api.js';
+import ContactFields from '../ContactFields.jsx';
+import { OFFICIAL_DESK, inputTime } from '../desk.js';
 
 export default function ReportItem() {
   const navigate = useNavigate();
@@ -13,6 +15,11 @@ export default function ReportItem() {
     date: new Date().toISOString().slice(0, 10),
     verificationQuestion: '',
     reward: '',
+    phone: '',
+    social: '',
+    pickup: '',
+    claimBy: inputTime(2),
+    claimPlace: '',
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,7 +31,9 @@ export default function ReportItem() {
     setBusy(true);
     setError('');
     try {
-      const d = await api('/items', { method: 'POST', body: form });
+      // Send an exact moment, so the server does not have to guess the time zone.
+      const claimBy = form.type === 'found' && form.claimBy ? new Date(form.claimBy).toISOString() : undefined;
+      const d = await api('/items', { method: 'POST', body: { ...form, claimBy } });
       navigate(`/items/${d.item.id}`);
     } catch (err) {
       setError(err.message);
@@ -88,6 +97,26 @@ export default function ReportItem() {
           </small>
         </label>
       )}
+      {form.type === 'found' && (
+        <>
+          <label>
+            Claim deadline (within 2 days)
+            <input
+              type="datetime-local"
+              value={form.claimBy}
+              onChange={set('claimBy')}
+              min={inputTime(0)}
+              max={inputTime(2)}
+              required
+            />
+            <small className="muted">You can keep it for 2 days at most. If nobody claims it by then, hand it to the {OFFICIAL_DESK}.</small>
+          </label>
+          <label>
+            Place to claim it (optional, shown to everyone)
+            <input value={form.claimPlace} onChange={set('claimPlace')} maxLength={120} placeholder="UB2 ground floor" />
+          </label>
+        </>
+      )}
       {form.type === 'lost' && (
         <label>
           Reward for whoever returns it (optional)
@@ -95,6 +124,11 @@ export default function ReportItem() {
           <small className="muted">Shown on your post.</small>
         </label>
       )}
+      <ContactFields
+        values={form}
+        restricted={form.type === 'found' && Boolean(form.verificationQuestion.trim())}
+        onChange={(key, value) => setForm((f) => ({ ...f, [key]: value }))}
+      />
       {error && <p className="error">{error}</p>}
       <button disabled={busy}>{busy ? 'Posting…' : 'Post'}</button>
     </form>

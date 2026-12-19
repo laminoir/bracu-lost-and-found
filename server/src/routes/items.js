@@ -7,7 +7,7 @@ import Notification from '../models/Notification.js';
 import Reward from '../models/Reward.js';
 import { POINTS_PER_RETURN, pointsFor } from '../points.js';
 import { requireAuth } from '../middleware/auth.js';
-import { CATEGORIES, ITEM_TYPES, validateItem } from '../validators.js';
+import { CATEGORIES, ITEM_TYPES, cleanContact, validateItem } from '../validators.js';
 import { MATCH_THRESHOLD, scoreMatch } from '../matching.js';
 
 // Tell both reporters when a new post looks like an open post of the opposite type.
@@ -29,10 +29,28 @@ async function notifyMatches(item) {
 
 const router = Router();
 
-// Optional free text describing what the owner will give the finder.
-const cleanReward = (value) => (typeof value === 'string' && value.trim().slice(0, 200)) || undefined;
+// Optional free text: the reward offer, or how to collect the item.
+const cleanText = (value, max) => (typeof value === 'string' && value.trim().slice(0, max)) || undefined;
+const cleanReward = (value) => cleanText(value, 200);
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const DAY = 24 * 60 * 60 * 1000;
+// A finder cannot keep an item more than 2 days. They pick any moment within
+// that, and without a choice it is the full 2 days. Null means not allowed.
+const MAX_HOLD = 2 * DAY;
+const claimDeadline = (value) => {
+  if (!value) return new Date(Date.now() + MAX_HOLD);
+  const when = new Date(value);
+  return when > new Date() && when <= new Date(Date.now() + MAX_HOLD + 60_000) ? when : null;
+};
+const claimClosed = (item) => Boolean(item.handedOverAt || (item.claimBy && item.claimBy < new Date()));
+
+// Time is up and nobody has a claim waiting or approved, so it goes to the desk.
+const isUnclaimed = async (item) =>
+  item.status === 'open' &&
+  claimClosed(item) &&
+  !(await Claim.exists({ item: item._id, status: { $in: ['pending', 'approved'] } }));
 
 function shape(item) {
   const reporter = item.reporter && item.reporter.name ? item.reporter : null;
@@ -47,6 +65,9 @@ function shape(item) {
     status: item.status,
     hasQuestion: Boolean(item.verificationQuestion),
     reward: item.reward,
+    claimBy: item.claimBy,
+    claimPlace: item.claimPlace,
+    handedOverAt: item.handedOverAt,
     createdAt: item.createdAt,
     reporter: reporter ? { id: reporter._id, name: reporter.name } : { id: item.reporter },
   };
@@ -94,6 +115,7 @@ router.get('/:id', checkId, async (req, res, next) => {
     const shaped = shape(item);
     if (shaped.reporter.name) shaped.reporter.points = await pointsFor(shaped.reporter.id);
     shaped.returned = Boolean(await Reward.exists({ item: item._id }));
+    shaped.unclaimed = await isUnclaimed(item);
     res.json({ item: shaped });
   } catch (err) {
     next(err);
@@ -119,7 +141,7 @@ router.get('/:id/contact', requireAuth, checkId, async (req, res, next) => {
       }
     }
     const reporter = await User.findById(item.reporter);
-    res.json({ name: reporter.name, email: reporter.email });
+    res.json({ name: reporter.name, email: reporter.email, phone: item.phone, social: item.social, pickup: item.pickup });
   } catch (err) {
     next(err);
   }
@@ -135,6 +157,9 @@ router.post('/:id/claims', requireAuth, checkId, async (req, res, next) => {
     }
     if (await Reward.exists({ item: item._id })) {
       return res.status(409).json({ error: 'This item has already been returned.' });
+    }
+    if (claimClosed(item)) {
+      return res.status(409).json({ error: 'The claim time has ended. Please ask at the official Lost & Found desk.' });
     }
     const answer = String(req.body.answer || '').trim();
     if (answer.length < 2) return res.status(400).json({ error: 'Write your answer.' });
@@ -239,6 +264,9 @@ router.patch('/:id/claims/:claimId', requireAuth, checkId, async (req, res, next
     if (await Reward.exists({ item: item._id })) {
       return res.status(409).json({ error: 'This item has already been returned.' });
     }
+    if (status === 'approved' && item.handedOverAt) {
+      return res.status(409).json({ error: 'This item was already handed to the official desk.' });
+    }
     claim.status = status;
     await claim.save();
     await Notification.create({
@@ -246,7 +274,7 @@ router.patch('/:id/claims/:claimId', requireAuth, checkId, async (req, res, next
       item: item._id,
       message:
         status === 'approved'
-          ? `Your claim on "${item.title}" was approved. You can now contact the finder.`
+          ? `Your claim on "${item.title}" was approved. You can now see how to contact the finder and collect it.`
           : `Your claim on "${item.title}" was not approved.`,
     });
     res.json({ claim: { id: claim._id, status: claim.status } });
@@ -257,9 +285,14 @@ router.patch('/:id/claims/:claimId', requireAuth, checkId, async (req, res, next
 
 router.post('/', requireAuth, async (req, res, next) => {
   try {
-    const errors = validateItem(req.body);
+    const contact = cleanContact(req.body);
+    const errors = [...validateItem(req.body), ...contact.errors];
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-    const { type, title, description, category, location, date, verificationQuestion, reward } = req.body;
+    const { type, title, description, category, location, date, verificationQuestion, reward, claimBy, claimPlace } = req.body;
+    const deadline = type === 'found' ? claimDeadline(claimBy) : undefined;
+    if (deadline === null) {
+      return res.status(400).json({ error: 'Pick a claim time in the future, within 2 days.' });
+    }
     const item = await Item.create({
       type,
       title,
@@ -269,10 +302,50 @@ router.post('/', requireAuth, async (req, res, next) => {
       date: date || undefined,
       verificationQuestion: type === 'found' && verificationQuestion ? String(verificationQuestion).trim() : undefined,
       reward: type === 'lost' ? cleanReward(reward) : undefined,
+      claimBy: deadline,
+      claimPlace: type === 'found' ? cleanText(claimPlace, 120) : undefined,
+      ...contact.values,
       reporter: req.userId,
     });
     await notifyMatches(item).catch((e) => console.error('match notification failed', e));
     res.status(201).json({ item: shape(item) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Reporter adds or changes their contact details. Empty values remove them.
+router.patch('/:id/contact', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (String(item.reporter) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Only the reporter can do this.' });
+    }
+    const { errors, values } = cleanContact(req.body);
+    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+    item.set(values);
+    await item.save();
+    res.json({ phone: item.phone, social: item.social, pickup: item.pickup });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The finder records that an unclaimed item was given to the official desk.
+router.patch('/:id/handover', requireAuth, checkId, async (req, res, next) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    if (String(item.reporter) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Only the reporter can do this.' });
+    }
+    if (item.handedOverAt || !(await isUnclaimed(item))) {
+      return res.status(409).json({ error: 'This item cannot be handed over yet.' });
+    }
+    item.handedOverAt = new Date();
+    await item.save();
+    res.json({ item: shape(item) });
   } catch (err) {
     next(err);
   }

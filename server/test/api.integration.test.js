@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
+import Item from '../src/models/Item.js';
 import { setTransport } from '../src/mailer.js';
 import Reward from '../src/models/Reward.js';
 
@@ -272,4 +273,81 @@ test('rewards: a lost post can show an offered reward, a found post cannot', { t
 test('bad or expired verification links are rejected', async () => {
   assert.equal((await call('/auth/verify?token=nope')).status, 400);
   assert.equal((await call('/auth/verify')).status, 400);
+});
+
+test('collection details are only shown to those allowed to see the contact', { timeout: 120000 }, async () => {
+  const finder = await newStudent('Keeper', 'keeper@g.bracu.ac.bd');
+  const owner = await newStudent('Loser', 'loser@g.bracu.ac.bd');
+  const { id, decide } = await claimedItem(finder, owner);
+  const save = (who, pickup, extra) =>
+    call(`/items/${id}/contact`, { method: 'PATCH', token: who.token, body: { pickup, ...extra } });
+
+  assert.equal((await save(owner, 'x')).status, 403, 'only the reporter can edit');
+  assert.equal((await save(finder, 'Front desk, 2-4 pm')).status, 200);
+  assert.equal(JSON.stringify((await call(`/items/${id}`)).data).includes('Front desk'), false);
+  assert.equal(JSON.stringify((await call('/items')).data).includes('Front desk'), false);
+  assert.equal((await call(`/items/${id}/contact`, { token: owner.token })).status, 403);
+
+  for (const bad of [{ social: 'javascript:alert(1)' }, { social: 'not a link' }, { phone: 'call me' }]) {
+    assert.equal((await save(finder, 'x', bad)).status, 400, JSON.stringify(bad));
+  }
+  const good = { phone: '+880 1700-000000', social: 'facebook.com/test.finder' };
+  assert.equal((await save(finder, 'Front desk, 2-4 pm', good)).status, 200);
+
+  await decide('approved');
+  const seen = (await call(`/items/${id}/contact`, { token: owner.token })).data;
+  assert.equal(seen.pickup, 'Front desk, 2-4 pm');
+  assert.equal(seen.phone, '+880 1700-000000');
+  assert.equal(seen.social, 'https://facebook.com/test.finder');
+});
+
+test('unclaimed found items go to the official desk after the time limit', { timeout: 120000 }, async () => {
+  const finder = await newStudent('Holder', 'holder@g.bracu.ac.bd');
+  const owner = await newStudent('Late', 'late@g.bracu.ac.bd');
+  const made = await call('/items', {
+    method: 'POST',
+    token: finder.token,
+    body: {
+      type: 'found',
+      title: 'Green notebook',
+      description: 'A5 notebook with lecture notes',
+      category: 'Other',
+      location: 'UB2',
+      verificationQuestion: 'What is on page one?',
+      claimBy: new Date(Date.now() + 86400000).toISOString(),
+      claimPlace: 'UB2 ground floor',
+    },
+  });
+  const id = made.data.item.id;
+  assert.equal(made.data.item.claimPlace, 'UB2 ground floor');
+  assert.ok(Math.abs(new Date(made.data.item.claimBy) - Date.now() - 86400000) < 60000);
+
+  for (const claimBy of [new Date(Date.now() - 1000).toISOString(), new Date(Date.now() + 3 * 86400000).toISOString(), 'soon']) {
+    const bad = await call('/items', {
+      method: 'POST',
+      token: finder.token,
+      body: { type: 'found', title: 'Pen', description: 'A blue pen', category: 'Other', location: 'UB2', claimBy },
+    });
+    assert.equal(bad.status, 400, claimBy);
+  }
+
+  const handover = (who) => call(`/items/${id}/handover`, { method: 'PATCH', token: who.token });
+  assert.equal((await handover(finder)).status, 409, 'not before the deadline');
+
+  await Item.updateOne({ _id: id }, { claimBy: new Date(Date.now() - 1000) });
+  assert.equal((await call(`/items/${id}`)).data.item.unclaimed, true);
+  const late = await call(`/items/${id}/claims`, { method: 'POST', token: owner.token, body: { answer: 'A map' } });
+  assert.equal(late.status, 409);
+  assert.equal((await handover(owner)).status, 403);
+  assert.equal((await handover(finder)).status, 200);
+  assert.ok((await call(`/items/${id}`)).data.item.handedOverAt);
+});
+
+test('a claim made in time stops the handover', { timeout: 120000 }, async () => {
+  const finder = await newStudent('Holder Two', 'holder2@g.bracu.ac.bd');
+  const owner = await newStudent('On Time', 'ontime@g.bracu.ac.bd');
+  const { id } = await claimedItem(finder, owner);
+  await Item.updateOne({ _id: id }, { claimBy: new Date(Date.now() - 1000) });
+  assert.equal((await call(`/items/${id}`)).data.item.unclaimed, false);
+  assert.equal((await call(`/items/${id}/handover`, { method: 'PATCH', token: finder.token })).status, 409);
 });
