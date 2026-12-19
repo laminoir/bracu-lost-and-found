@@ -58,7 +58,14 @@ npm run dev               # http://localhost:5173
 
 If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.env` and start the client with `API_URL=http://localhost:5055 npm run dev`.
 
-**Verification emails:** set `BREVO_API_KEY` and `MAIL_FROM` (a sender verified in [Brevo](https://www.brevo.com)) to send real email. Without them, emails are printed in the API console; copy the link from there to verify an account.
+**Verification emails:** without setup, emails are printed in the API console; copy the link from there to verify an account. To send real email from a Gmail account:
+
+1. At [script.google.com](https://script.google.com), create a project and paste in `server/gmail-relay.gs`.
+2. In Project Settings, add a script property named `SECRET` with a long random value.
+3. Deploy it as a **Web app**, with *Execute as: Me* and *Who has access: Anyone*, and approve the permission to send email.
+4. Set `GMAIL_RELAY_URL` (the web app URL) and `GMAIL_RELAY_SECRET` (the same value as `SECRET`) on the API.
+
+A personal Gmail account can send to about 100 recipients a day this way.
 
 Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
 
