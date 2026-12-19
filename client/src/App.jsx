@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api } from './api.js';
 import { useAuth } from './auth.jsx';
+import Anime from './Anime.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Verify from './pages/Verify.jsx';
 import Home from './pages/Home.jsx';
@@ -35,6 +36,7 @@ export default function App() {
   useEffect(refresh, [refresh, pathname]);
   return (
     <>
+      <Anime />
       <header className="nav">
         <Link to="/" className="brand">
           BRACU Lost &amp; Found
