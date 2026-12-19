@@ -58,7 +58,7 @@ npm run dev               # http://localhost:5173
 
 If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.env` and start the client with `API_URL=http://localhost:5055 npm run dev`.
 
-**Verification emails** are printed in the API console in development (see `server/src/mailer.js`); replace that one function with nodemailer or any provider to send real email. Copy the link from the console to verify an account.
+**Verification emails:** set `BREVO_API_KEY` and `MAIL_FROM` (a sender verified in [Brevo](https://www.brevo.com)) to send real email. Without them, emails are printed in the API console; copy the link from there to verify an account.
 
 Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
 
@@ -96,6 +96,5 @@ Then add the live link at the top of this README.
 
 ## Not built yet (next steps)
 
-1. **Real email delivery.** Verification links are logged to the console until a mail provider is plugged in.
-2. **Photos.** Image upload for items; optional image-based matching later.
-3. **Smarter matching.** Today it is word overlap within a category; synonyms or embeddings would catch more.
+1. **Photos.** Image upload for items; optional image-based matching later.
+2. **Smarter matching.** Today it is word overlap within a category; synonyms or embeddings would catch more.
