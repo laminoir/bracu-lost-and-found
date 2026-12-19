@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import Confetti from '../Confetti.jsx';
 
 function Claims({ itemId }) {
   const [data, setData] = useState(null);
@@ -170,6 +171,7 @@ export default function ItemDetail() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
   const [item, setItem] = useState(null);
+  const [celebrate, setCelebrate] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
@@ -207,6 +209,7 @@ export default function ItemDetail() {
 
   return (
     <article className="detail">
+      {celebrate && <Confetti />}
       <span className={`tag ${item.type}`}>{item.type}</span>
       {item.status === 'resolved' && <span className="tag resolved">resolved</span>}
       <h1>{item.title}</h1>
@@ -246,6 +249,7 @@ export default function ItemDetail() {
           itemId={id}
           returned={item.returned}
           onReturned={() => {
+            setCelebrate(true);
             load();
             refresh();
           }}

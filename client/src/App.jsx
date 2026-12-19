@@ -8,6 +8,7 @@ import Home from './pages/Home.jsx';
 import ItemDetail from './pages/ItemDetail.jsx';
 import ReportItem from './pages/ReportItem.jsx';
 import AuthPage from './pages/AuthPage.jsx';
+import Leaderboard from './pages/Leaderboard.jsx';
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuth();
@@ -40,6 +41,7 @@ export default function App() {
         </Link>
         <nav>
           <Link to="/report">Report an item</Link>
+          {user && <Link to="/leaderboard">Top finders</Link>}
           {user ? (
             <>
               <Link to="/notifications">
@@ -74,6 +76,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <Notifications />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/leaderboard"
+            element={
+              <RequireAuth>
+                <Leaderboard />
               </RequireAuth>
             }
           />
