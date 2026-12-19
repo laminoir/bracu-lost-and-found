@@ -58,6 +58,10 @@ npm run dev               # http://localhost:5173
 
 If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.env` and start the client with `API_URL=http://localhost:5055 npm run dev`.
 
+**Collecting an item:** whoever posts it can add a phone number, a Facebook or other social link, and where to collect it. Those details are shown only through the contact button, so on posts with a question only an approved claimant sees them.
+
+**Claim time limit:** a found post has a claim deadline the finder chooses (date and time, at most 2 days ahead, because a finder cannot keep an item longer) and an optional place to claim. If no claim is waiting or approved when it ends, the post sends people to the BRACU official Lost & Found desk beside pocket gate 2, and the finder can record the handover.
+
 **Verification emails:** without setup, emails are printed in the API console; copy the link from there to verify an account. To send real email from a Gmail account:
 
 1. At [script.google.com](https://script.google.com), create a project and paste in `server/gmail-relay.gs`.

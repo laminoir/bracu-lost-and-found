@@ -48,3 +48,35 @@ export function validateItem({ type, title, description, category, location, dat
   }
   return errors;
 }
+
+// Optional contact details on a post. Only http(s) links are accepted, because
+// the link is shown as something other students can click.
+export function cleanContact(body = {}) {
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  const phone = text(body.phone);
+  let social = text(body.social);
+  const pickup = text(body.pickup).slice(0, 300);
+  const errors = [];
+
+  if (phone && !(/^\+?[\d\s\-()]{7,20}$/.test(phone) && phone.replace(/\D/g, '').length >= 7)) {
+    errors.push('Enter a valid phone number.');
+  }
+  if (social) {
+    if (!/^https?:\/\//i.test(social)) social = `https://${social}`;
+    let url = null;
+    try {
+      url = new URL(social);
+    } catch {
+      // Reported below.
+    }
+    if (!url || !url.hostname.includes('.') || url.username || url.password || social.length > 200) {
+      errors.push('Enter a valid social media link, like facebook.com/your.name.');
+    } else {
+      social = url.href;
+    }
+  }
+  return {
+    errors,
+    values: { phone: phone || undefined, social: social || undefined, pickup: pickup || undefined },
+  };
+}
