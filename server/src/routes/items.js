@@ -141,7 +141,7 @@ router.post('/:id/claims', requireAuth, checkId, async (req, res, next) => {
     const claim = await Claim.findOneAndUpdate(
       { item: item._id, claimant: req.userId },
       { answer: answer.slice(0, 500), reward: cleanReward(req.body.reward) || null, status: 'pending' },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
     await Notification.create({
       user: item.reporter,
