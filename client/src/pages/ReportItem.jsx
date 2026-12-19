@@ -12,6 +12,7 @@ export default function ReportItem() {
     location: '',
     date: new Date().toISOString().slice(0, 10),
     verificationQuestion: '',
+    reward: '',
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,7 +82,17 @@ export default function ReportItem() {
             maxLength={200}
             placeholder="What sticker is on the back?"
           />
-          <small className="muted">You will approve a claim before your contact details are shared.</small>
+          <small className="muted">
+            You will approve a claim before your contact details are shared. You earn points when the owner confirms they
+            got it back.
+          </small>
+        </label>
+      )}
+      {form.type === 'lost' && (
+        <label>
+          Reward for whoever returns it (optional)
+          <input value={form.reward} onChange={set('reward')} maxLength={200} placeholder="Coffee at the cafeteria" />
+          <small className="muted">Shown on your post.</small>
         </label>
       )}
       {error && <p className="error">{error}</p>}

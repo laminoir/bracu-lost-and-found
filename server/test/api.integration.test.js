@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { setTransport } from '../src/mailer.js';
+import Reward from '../src/models/Reward.js';
 
 process.env.JWT_SECRET = 'integration-secret';
 process.env.CLIENT_ORIGIN = 'http://localhost:5173';
@@ -47,6 +48,7 @@ before(async () => {
   });
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
+  await Reward.init(); // the once-per-item rule relies on this unique index
   server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}/api`;
@@ -166,6 +168,95 @@ test('full flow: verify, post, match, claim, approve, contact', { timeout: 12000
   assert.equal((await call('/items')).data.items.length, 1, 'resolved items drop out of the default list');
   assert.equal((await call(`/items/${itemId}`, { method: 'DELETE', token: owner.token })).status, 403);
   assert.equal((await call(`/items/${itemId}`, { method: 'DELETE', token: finder.token })).status, 204);
+});
+
+// A found item with a question, and one claim on it from `owner`.
+async function claimedItem(finder, owner, reward) {
+  const item = await call('/items', {
+    method: 'POST',
+    token: finder.token,
+    body: {
+      type: 'found',
+      title: 'Blue water bottle',
+      description: 'Steel bottle with stickers',
+      category: 'Other',
+      location: 'Cafeteria',
+      verificationQuestion: 'Which sticker is on it?',
+    },
+  });
+  const id = item.data.item.id;
+  const claim = await call(`/items/${id}/claims`, {
+    method: 'POST',
+    token: owner.token,
+    body: { answer: 'A cat', reward },
+  });
+  const decide = (status) =>
+    call(`/items/${id}/claims/${claim.data.claim.id}`, { method: 'PATCH', token: finder.token, body: { status } });
+  return { id, decide };
+}
+
+const points = async (student) => (await call('/auth/me', { token: student.token })).data.user.points;
+
+test('rewards: finder earns points once, only when the approved owner confirms', { timeout: 120000 }, async () => {
+  const finder = await newStudent('Rina', 'rina@g.bracu.ac.bd');
+  const owner = await newStudent('Omar', 'omar@g.bracu.ac.bd');
+  const stranger = await newStudent('Sam', 'sam@g.bracu.ac.bd');
+  assert.equal(await points(finder), 0);
+
+  const { id, decide } = await claimedItem(finder, owner, '  Coffee on me  ');
+  const received = (student) => call(`/items/${id}/received`, { method: 'POST', token: student.token });
+
+  assert.equal((await call(`/items/${id}/received`, { method: 'POST' })).status, 401);
+  assert.equal((await received(owner)).status, 403, 'pending claim cannot confirm');
+  assert.equal((await decide('approved')).status, 200);
+  assert.equal(await points(finder), 0, 'approval alone gives nothing');
+  assert.equal((await received(finder)).status, 403, 'finder cannot award themselves');
+  assert.equal((await received(stranger)).status, 403, 'only the approved claimant can confirm');
+
+  const seen = await call(`/items/${id}/claims`, { token: finder.token });
+  assert.equal(seen.data.claims[0].reward, 'Coffee on me');
+  assert.equal(JSON.stringify((await call(`/items/${id}`)).data).includes('Coffee'), false, 'claim reward is private');
+
+  // Two confirmations at the same moment still award only once
+  const results = await Promise.all([received(owner), received(owner)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await received(owner)).status, 409);
+  assert.equal(await points(finder), 10);
+  assert.equal(await points(owner), 0);
+
+  const after = (await call(`/items/${id}`)).data.item;
+  assert.equal(after.status, 'resolved');
+  assert.equal(after.returned, true);
+  assert.equal(after.reporter.points, 10);
+  const note = (await call('/notifications', { token: finder.token })).data.notifications[0];
+  assert.match(note.message, /earned 10 points.*Coffee on me/);
+
+  // The claim is settled: no rejecting it or claiming again
+  assert.equal((await decide('rejected')).status, 409);
+  const again = await call(`/items/${id}/claims`, { method: 'POST', token: stranger.token, body: { answer: 'A dog' } });
+  assert.equal(again.status, 409);
+
+  // Points survive the post being deleted, and add up across returns
+  assert.equal((await call(`/items/${id}`, { method: 'DELETE', token: finder.token })).status, 204);
+  assert.equal(await points(finder), 10);
+  const second = await claimedItem(finder, owner);
+  await second.decide('approved');
+  await call(`/items/${second.id}/resolve`, { method: 'PATCH', token: finder.token });
+  const late = await call(`/items/${second.id}/received`, { method: 'POST', token: owner.token });
+  assert.equal(late.status, 201, 'owner can still confirm after the finder marked it resolved');
+  assert.equal(await points(finder), 20);
+});
+
+test('rewards: a lost post can show an offered reward, a found post cannot', { timeout: 120000 }, async () => {
+  const user = await newStudent('Lila', 'lila@g.bracu.ac.bd');
+  const post = (type) =>
+    call('/items', {
+      method: 'POST',
+      token: user.token,
+      body: { type, title: 'Red umbrella', description: 'Folding umbrella', category: 'Other', location: 'Gate', reward: ' Snacks ' },
+    });
+  assert.equal((await post('lost')).data.item.reward, 'Snacks');
+  assert.equal((await post('found')).data.item.reward, undefined);
 });
 
 test('bad or expired verification links are rejected', async () => {

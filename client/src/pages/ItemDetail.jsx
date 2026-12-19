@@ -32,8 +32,12 @@ function Claims({ itemId }) {
       {data.claims.length === 0 && <p className="muted">No claims yet.</p>}
       {data.claims.map((c) => (
         <div key={c.id} className="card">
-          <strong>{c.claimant.name}</strong> <span className="muted">({c.status})</span>
+          <strong>{c.claimant.name}</strong>{' '}
+          <span className="muted">
+            ({c.status}) · {c.claimant.points} pts
+          </span>
           <p>Answer: {c.answer}</p>
+          {c.reward && <p>Reward offered: {c.reward}</p>}
           {c.status === 'pending' && (
             <div className="actions">
               <button onClick={() => decide(c.id, 'approved')}>Approve</button>
@@ -53,11 +57,48 @@ function Claims({ itemId }) {
   );
 }
 
-function ContactPanel({ itemId }) {
+// Shown to the owner once the finder has approved their claim.
+function ConfirmReturn({ itemId, reward, onReturned }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    if (!window.confirm('Confirm you have this item back? The finder gets points and this cannot be undone.')) return;
+    setBusy(true);
+    try {
+      await api(`/items/${itemId}/received`, { method: 'POST' });
+      onReturned();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="notice">
+      <p>Your claim was approved. Once the item is back with you, confirm it so the finder gets their points.</p>
+      {reward && <p>Your reward offer: {reward}</p>}
+      {error && <p className="error">{error}</p>}
+      <button onClick={confirm} disabled={busy}>
+        I got it back
+      </button>
+    </div>
+  );
+}
+
+function ContactPanel({ itemId, returned, onReturned }) {
   const [contact, setContact] = useState(null);
   const [claimInfo, setClaimInfo] = useState(null);
   const [answer, setAnswer] = useState('');
+  const [reward, setReward] = useState('');
   const [error, setError] = useState('');
+  const [myClaim, setMyClaim] = useState(null);
+
+  useEffect(() => {
+    api(`/items/${itemId}/my-claim`)
+      .then((d) => setMyClaim(d.claim))
+      .catch(() => {});
+  }, [itemId]);
 
   async function showContact() {
     setError('');
@@ -72,20 +113,27 @@ function ContactPanel({ itemId }) {
   async function submitClaim(e) {
     e.preventDefault();
     try {
-      await api(`/items/${itemId}/claims`, { method: 'POST', body: { answer } });
+      await api(`/items/${itemId}/claims`, { method: 'POST', body: { answer, reward } });
       setClaimInfo({ ...claimInfo, claimStatus: 'pending' });
     } catch (err) {
       setError(err.message);
     }
   }
 
+  const confirmPanel = !returned && myClaim?.status === 'approved' && (
+    <ConfirmReturn itemId={itemId} reward={myClaim.reward} onReturned={onReturned} />
+  );
+
   if (contact) {
     return (
+      <>
       <p className="notice">
         Contact {contact.name}: <a href={`mailto:${contact.email}`}>{contact.email}</a>
         <br />
         <small>Ask for details only the real owner would know before handing anything over.</small>
       </p>
+      {confirmPanel}
+      </>
     );
   }
   if (claimInfo) {
@@ -99,6 +147,10 @@ function ContactPanel({ itemId }) {
         </p>
         {claimInfo.claimStatus === 'rejected' && <p className="error">Your last answer was not approved. You can try again.</p>}
         <input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={500} required />
+        <label>
+          Reward for the finder (optional)
+          <input value={reward} onChange={(e) => setReward(e.target.value)} maxLength={200} />
+        </label>
         {error && <p className="error">{error}</p>}
         <button>Send answer</button>
       </form>
@@ -108,22 +160,24 @@ function ContactPanel({ itemId }) {
     <>
       {error && <p className="error">{error}</p>}
       <button onClick={showContact}>Contact the reporter</button>
+      {confirmPanel}
     </>
   );
 }
 
 export default function ItemDetail() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const navigate = useNavigate();
   const [item, setItem] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api(`/items/${id}`)
       .then((d) => setItem(d.item))
       .catch((e) => setError(e.message));
   }, [id]);
+  useEffect(load, [load]);
 
   if (error) return <p className="error">{error}</p>;
   if (!item) return <p className="muted">Loading…</p>;
@@ -134,7 +188,8 @@ export default function ItemDetail() {
     if (!window.confirm('Mark this item as returned / resolved? It will be hidden from the list and cannot be reopened.')) return;
     try {
       const d = await api(`/items/${id}/resolve`, { method: 'PATCH' });
-      setItem(d.item);
+      // The resolve response has no points or returned flag, so keep those.
+      setItem((old) => ({ ...old, status: d.item.status }));
     } catch (e) {
       setError(e.message);
     }
@@ -159,7 +214,22 @@ export default function ItemDetail() {
       <p className="muted">
         {item.category} · {item.location} · {new Date(item.date).toLocaleDateString()}
       </p>
-      <p className="muted">Posted by {item.reporter.name || 'a BRACU student'}</p>
+      <p className="muted">
+        Posted by {item.reporter.name || 'a BRACU student'}
+        {item.reporter.name && ` · ${item.reporter.points} pts`}
+      </p>
+      {item.reward && (
+        <p className="notice">
+          Reward offered: {item.reward}
+          {!isOwner && (
+            <>
+              <br />
+              <small>Found it? Post it as a found item with a question, so you earn points when the owner confirms.</small>
+            </>
+          )}
+        </p>
+      )}
+      {item.returned && <p className="notice">Returned to its owner. The finder has received points.</p>}
 
       {isOwner ? (
         <>
@@ -172,7 +242,14 @@ export default function ItemDetail() {
           {item.hasQuestion && <Claims itemId={id} />}
         </>
       ) : user ? (
-        <ContactPanel itemId={id} />
+        <ContactPanel
+          itemId={id}
+          returned={item.returned}
+          onReturned={() => {
+            load();
+            refresh();
+          }}
+        />
       ) : (
         <p>
           <Link to="/login">Sign in</Link> with your BRACU email to contact the reporter.

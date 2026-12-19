@@ -28,8 +28,10 @@ function useUnreadCount(user) {
 }
 
 export default function App() {
-  const { user, logout } = useAuth();
+  const { user, logout, refresh } = useAuth();
   const unread = useUnreadCount(user);
+  const { pathname } = useLocation();
+  useEffect(refresh, [refresh, pathname]);
   return (
     <>
       <header className="nav">
@@ -43,7 +45,9 @@ export default function App() {
               <Link to="/notifications">
                 Notifications{unread > 0 && <span className="badge">{unread}</span>}
               </Link>
-              <span className="muted">{user.name}</span>
+              <span className="muted">
+                {user.name} · {user.points} pts
+              </span>
               <button className="link" onClick={logout}>
                 Sign out
               </button>
