@@ -1,12 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, CATEGORIES } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import TopContributor from '../TopContributor.jsx';
 
 export default function Home() {
   const [filters, setFilters] = useState({ q: '', type: '', category: '' });
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const [leaders, setLeaders] = useState([]);
+
+  // Names are only shown to signed-in students.
+  useEffect(() => {
+    if (!user) return setLeaders([]);
+    api('/leaderboard')
+      .then((d) => setLeaders(d.leaders))
+      .catch(() => setLeaders([]));
+  }, [user?.id]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -30,6 +42,7 @@ export default function Home() {
   return (
     <>
       <h1>Lost something? Found something?</h1>
+      <TopContributor leaders={leaders} />
       <div className="filters">
         <input placeholder="Search title, description, place…" value={filters.q} onChange={set('q')} />
         <select value={filters.type} onChange={set('type')}>

@@ -247,6 +247,16 @@ test('rewards: finder earns points once, only when the approved owner confirms',
   assert.equal(await points(finder), 20);
 });
 
+test('leaderboard: signed-in only, names and points, no emails', { timeout: 120000 }, async () => {
+  assert.equal((await call('/leaderboard')).status, 401);
+  const viewer = await newStudent('Vera', 'vera@g.bracu.ac.bd');
+  const res = await call('/leaderboard', { token: viewer.token });
+  assert.equal(res.status, 200);
+  // Rina earned 20 points in the rewards test above
+  assert.deepEqual(res.data.leaders, [{ name: 'Rina', points: 20, returns: 2, isMe: false }]);
+  assert.equal(JSON.stringify(res.data).includes('@'), false);
+});
+
 test('rewards: a lost post can show an offered reward, a found post cannot', { timeout: 120000 }, async () => {
   const user = await newStudent('Lila', 'lila@g.bracu.ac.bd');
   const post = (type) =>

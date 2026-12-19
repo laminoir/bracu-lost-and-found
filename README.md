@@ -87,6 +87,7 @@ Then add the live link at the top of this README.
 | GET | `/api/items/:id/my-claim` | yes | Your own claim and its status |
 | POST | `/api/items/:id/received` | approved claimant | Confirm the return; gives the finder points |
 | PATCH | `/api/items/:id/claims/:claimId` | finder | Approve or reject |
+| GET | `/api/leaderboard` | yes | Top ten finders by points (names only) |
 | GET | `/api/notifications` | yes | Your notifications |
 | PATCH | `/api/notifications/read-all` | yes | Mark all read |
 | POST | `/api/items` | yes | Report an item |
