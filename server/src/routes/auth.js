@@ -6,6 +6,7 @@ import { validateRegistration } from '../validators.js';
 import { hashToken, makeVerificationToken } from '../tokens.js';
 import { sendMail } from '../mailer.js';
 import { pointsFor } from '../points.js';
+import { perEmail, perVisitor } from '../middleware/limits.js';
 
 const router = Router();
 
@@ -24,7 +25,7 @@ async function sendVerification(user) {
   });
 }
 
-router.post('/register', async (req, res, next) => {
+router.post('/register', perVisitor, async (req, res, next) => {
   try {
     const errors = validateRegistration(req.body);
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
@@ -59,7 +60,7 @@ router.get('/verify', async (req, res, next) => {
   }
 });
 
-router.post('/resend', async (req, res, next) => {
+router.post('/resend', perVisitor, perEmail, async (req, res, next) => {
   try {
     const user = await User.findOne({ email: String(req.body.email || '').trim().toLowerCase() });
     if (user && !user.verified) await sendVerification(user);

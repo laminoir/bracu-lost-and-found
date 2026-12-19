@@ -65,7 +65,7 @@ If port 5000 is busy (macOS uses it for AirPlay), set `PORT=5055` in `server/.en
 3. Deploy it as a **Web app**, with *Execute as: Me* and *Who has access: Anyone*, and approve the permission to send email.
 4. Set `GMAIL_RELAY_URL` (the web app URL) and `GMAIL_RELAY_SECRET` (the same value as `SECRET`) on the API.
 
-A personal Gmail account can send to about 100 recipients a day this way.
+A personal Gmail account can send to about 100 recipients a day this way. To protect that allowance, sign-up and resend are limited to 30 requests an hour per network address, and resend to 3 an hour per email.
 
 Tests: `cd server && npm test` runs unit tests plus an end-to-end API test against a temporary in-memory MongoDB (the first run downloads a MongoDB binary, then it is cached).
 
