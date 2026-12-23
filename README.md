@@ -43,7 +43,7 @@ Sample data only: the posts are made up, set at real BRAC University campus plac
 - **Match notifications:** a new lost/found post that looks like an open post of the opposite type (same category, similar words) notifies both students; claim decisions notify too. A bell badge shows unread count
 - Reporter can mark an item resolved or delete it
 - **Rewards and points:** an owner can offer an optional reward (on a lost post, or when claiming a found item). The finder earns 10 points once per item, when the owner with the approved claim confirms they got it back
-- **Ratings:** each student can rate the app once (1 to 5 stars) and edit it. Comments are private unless the student agrees to show them with their first name. The average appears on the home page after 5 reviews. Accounts listed in `ADMIN_EMAILS` can read all feedback
+- **Ratings:** each student can rate the app once (1 to 5 stars) and edit it. Comments are private unless the student agrees to show them with their first name. The average appears on the home page after 5 reviews. Accounts listed in `ADMIN_EMAILS` can read all feedback, and are left out of the Top finders list
 
 ## Run it
 

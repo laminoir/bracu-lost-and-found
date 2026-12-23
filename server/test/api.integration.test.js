@@ -263,6 +263,12 @@ test('leaderboard: signed-in only, names and points, no emails', { timeout: 1200
   // Rina earned 20 points in the rewards test above
   assert.deepEqual(res.data.leaders, [{ name: 'Rina', points: 20, returns: 2, isMe: false }]);
   assert.equal(JSON.stringify(res.data).includes('@'), false);
+
+  // The person who runs the site is left out
+  const rina = await User.findOne({ name: 'Rina' });
+  process.env.ADMIN_EMAILS = rina.email;
+  assert.deepEqual((await call('/leaderboard', { token: viewer.token })).data.leaders, []);
+  delete process.env.ADMIN_EMAILS;
 });
 
 test('rewards: a lost post can show an offered reward, a found post cannot', { timeout: 120000 }, async () => {
