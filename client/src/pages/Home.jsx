@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, CATEGORIES } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import Reviews from '../Reviews.jsx';
 import TopContributor from '../TopContributor.jsx';
 
 export default function Home() {
@@ -77,6 +78,7 @@ export default function Home() {
           </li>
         ))}
       </ul>
+      <Reviews />
     </>
   );
 }

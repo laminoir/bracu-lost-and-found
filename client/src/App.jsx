@@ -11,6 +11,7 @@ import ReportItem from './pages/ReportItem.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import AuthPage from './pages/AuthPage.jsx';
+import Feedback from './pages/Feedback.jsx';
 import Leaderboard from './pages/Leaderboard.jsx';
 
 function RequireAuth({ children }) {
@@ -46,6 +47,7 @@ export default function App() {
         <nav>
           <Link to="/report">Report an item</Link>
           {user && <Link to="/leaderboard">Top finders</Link>}
+          {user && <Link to="/feedback">Feedback</Link>}
           {user ? (
             <>
               <Link to="/notifications">
@@ -88,6 +90,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <Leaderboard />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/feedback"
+            element={
+              <RequireAuth>
+                <Feedback />
               </RequireAuth>
             }
           />

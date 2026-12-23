@@ -6,12 +6,19 @@ import { requireAuth } from '../middleware/session.js';
 import { isValidPassword, PASSWORD_RULE, validateRegistration } from '../validators.js';
 import { hashToken, makeVerificationToken } from '../tokens.js';
 import { sendMail } from '../mailer.js';
+import { isAdmin } from '../admins.js';
 import { pointsFor } from '../points.js';
 import { perEmail, perEmailReset, perVisitor } from '../middleware/limits.js';
 
 const router = Router();
 
-const publicUser = async (u) => ({ id: u._id, name: u.name, email: u.email, points: await pointsFor(u._id) });
+const publicUser = async (u) => ({
+  id: u._id,
+  name: u.name,
+  email: u.email,
+  points: await pointsFor(u._id),
+  isAdmin: isAdmin(u),
+});
 const clientOrigin = () => process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
 async function sendVerification(user) {

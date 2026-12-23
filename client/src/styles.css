@@ -153,3 +153,17 @@ button:not(.link):not(.danger):hover { filter: brightness(1.08); }
   .petals { display: none; }
   .mascot, .mascot .eyes { animation: none; }
 }
+
+/* Ratings and reviews */
+.reviews { margin-top: 36px; }
+.comment { overflow-wrap: anywhere; white-space: pre-line; }
+.stars { color: #b9770e; letter-spacing: 1px; }
+.stars .off { color: #cfc4de; }
+.star-input { border: 0; padding: 0; margin: 0; display: flex; align-items: center; gap: 4px; }
+.star-input legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.form .star-input label { position: relative; font-size: 2.2rem; line-height: 1; color: #cfc4de; cursor: pointer; border-radius: 8px; }
+.form .star-input label.on { color: #b9770e; }
+.star-input input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.star-input label:focus-within { outline: 3px solid rgba(109, 85, 181, 0.5); }
+.form label.check { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; }
+.check input { margin-top: 4px; box-shadow: none; }

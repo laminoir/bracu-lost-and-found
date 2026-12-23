@@ -19,6 +19,8 @@ services:
         sync: false
       - key: GMAIL_RELAY_SECRET
         sync: false
+      - key: ADMIN_EMAILS
+        sync: false
 
   - type: web
     name: bracu-lost-and-found

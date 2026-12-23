@@ -16,11 +16,14 @@ let mongod;
 let server;
 let base;
 const outbox = [];
+// Sign-ups are limited per visitor address, so a test with many students can
+// come from an address of its own. limits.test.js covers the limit itself.
+let visitorAddress = '192.0.2.1';
 
 async function call(path, { method = 'GET', body, token } = {}) {
   const res = await fetch(`${base}${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': visitorAddress, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = res.status === 204 ? null : await res.json();
@@ -409,4 +412,61 @@ test('forgotten password: resetting also verifies an unverified account', { time
   const token = outbox.at(-1).text.match(/\/reset\?token=(\w+)/)[1];
   assert.equal((await call('/auth/reset', { method: 'POST', body: { token, password: 'new-password-1' } })).status, 200);
   assert.equal((await call('/auth/login', { method: 'POST', body: { email, password: 'new-password-1' } })).status, 200);
+});
+
+test('reviews: one each, private by default, shown after five', { timeout: 120000 }, async () => {
+  visitorAddress = '192.0.2.2';
+  process.env.ADMIN_EMAILS = 'Boss@g.bracu.ac.bd';
+  const students = [];
+  for (const name of ['Boss Admin', 'Asha Khan', 'Babu Roy', 'Chaya Das', 'Dipu Sen']) {
+    students.push(await newStudent(name, `${name.split(' ')[0].toLowerCase()}@g.bracu.ac.bd`));
+  }
+  const [boss, asha, babu, chaya, dipu] = students.map((s) => s.token);
+  const rate = (token, body) => call('/reviews/mine', { method: 'PUT', token, body });
+  const home = async () => (await call('/reviews')).data;
+
+  assert.equal((await rate(undefined, { stars: 5 })).status, 401);
+  for (const stars of [0, 6, 4.5, '5', undefined]) assert.equal((await rate(asha, { stars })).status, 400);
+  assert.equal((await rate(asha, { stars: 5, comment: 'x'.repeat(501) })).status, 400);
+  assert.equal((await call('/reviews/mine', { token: asha })).data.review, null);
+
+  await rate(asha, { stars: 5, comment: 'Got my ID back', showPublicly: true });
+  await rate(babu, { stars: 1, comment: 'Too slow', showPublicly: true });
+  await rate(chaya, { stars: 4, comment: 'secret thought' });
+  await rate(dipu, { stars: 2 });
+  // Rating again edits the same review
+  await rate(dipu, { stars: 3 });
+  assert.deepEqual(await home(), { summary: null, comments: [] }, 'nothing is shown with four reviews');
+
+  await rate(boss, { stars: 5 });
+  const shown = await home();
+  assert.deepEqual(shown.summary, { count: 5, average: 3.6 });
+  assert.deepEqual(
+    shown.comments.map((c) => [c.name, c.stars, c.comment]),
+    [['Babu', 1, 'Too slow'], ['Asha', 5, 'Got my ID back']],
+    'low ratings are shown too, with first names only',
+  );
+  assert.equal(JSON.stringify(shown).includes('secret'), false);
+
+  // Only an admin can read private comments or hide one
+  assert.equal((await call('/auth/me', { token: boss })).data.user.isAdmin, true);
+  assert.equal((await call('/auth/me', { token: asha })).data.user.isAdmin, false);
+  assert.equal((await call('/reviews/all', { token: asha })).status, 403);
+  const all = await call('/reviews/all', { token: boss });
+  assert.equal(all.data.reviews.length, 5);
+  assert.ok(all.data.reviews.some((r) => r.comment === 'secret thought'));
+
+  const id = shown.comments[0].id;
+  const hide = (token) => call(`/reviews/${id}`, { method: 'PATCH', token, body: { hidden: true } });
+  assert.equal((await hide(asha)).status, 403);
+  assert.equal((await hide(boss)).status, 200);
+  await rate(babu, { stars: 1, comment: 'Edited', showPublicly: true });
+  const after = await home();
+  assert.deepEqual(after.comments.map((c) => c.name), ['Asha'], 'editing does not undo hiding');
+  assert.equal(after.summary.average, 3.6, 'a hidden comment still counts in the average');
+
+  // Taking back permission removes the comment
+  await rate(asha, { stars: 5, comment: 'Got my ID back', showPublicly: false });
+  assert.deepEqual((await home()).comments, []);
+  delete process.env.ADMIN_EMAILS;
 });

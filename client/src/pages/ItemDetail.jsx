@@ -306,6 +306,11 @@ export default function ItemDetail() {
           )}
         </p>
       )}
+      {celebrate && (
+        <p className="notice">
+          Glad you got it back! <Link to="/feedback">How was the app? Leave a quick rating</Link>
+        </p>
+      )}
       {item.returned && <p className="notice">Returned to its owner. The finder has received points.</p>}
 
       {isOwner ? (

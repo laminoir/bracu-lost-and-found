@@ -43,6 +43,7 @@ Sample data only: the posts are made up, set at real BRAC University campus plac
 - **Match notifications:** a new lost/found post that looks like an open post of the opposite type (same category, similar words) notifies both students; claim decisions notify too. A bell badge shows unread count
 - Reporter can mark an item resolved or delete it
 - **Rewards and points:** an owner can offer an optional reward (on a lost post, or when claiming a found item). The finder earns 10 points once per item, when the owner with the approved claim confirms they got it back
+- **Ratings:** each student can rate the app once (1 to 5 stars) and edit it. Comments are private unless the student agrees to show them with their first name. The average appears on the home page after 5 reviews. Accounts listed in `ADMIN_EMAILS` can read all feedback
 
 ## Run it
 
@@ -104,6 +105,10 @@ Then add the live link at the top of this README.
 | POST | `/api/items/:id/received` | approved claimant | Confirm the return; gives the finder points |
 | PATCH | `/api/items/:id/claims/:claimId` | finder | Approve or reject |
 | GET | `/api/leaderboard` | yes | Top ten finders by points (names only) |
+| GET | `/api/reviews` | no | Average rating and public comments, once there are 5 reviews |
+| GET, PUT | `/api/reviews/mine` | yes | Read, or write and edit, your own review |
+| GET | `/api/reviews/all` | admin | Every review, with private comments |
+| PATCH | `/api/reviews/:id` | admin | Hide a comment from the home page, or show it again |
 | GET | `/api/notifications` | yes | Your notifications |
 | PATCH | `/api/notifications/read-all` | yes | Mark all read |
 | POST | `/api/items` | yes | Report an item |

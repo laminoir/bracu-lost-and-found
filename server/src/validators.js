@@ -50,6 +50,14 @@ export function validateItem({ type, title, description, category, location, dat
   return errors;
 }
 
+export function validateReview({ stars, comment, showPublicly } = {}) {
+  const errors = [];
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) errors.push('Choose from 1 to 5 stars.');
+  const text = typeof comment === 'string' ? comment.trim() : '';
+  if (text.length > 500) errors.push('Keep your comment under 500 characters.');
+  return { errors, values: { stars, comment: text, showPublicly: showPublicly === true } };
+}
+
 // Optional contact details on a post. Only http(s) links are accepted, because
 // the link is shown as something other students can click.
 export function cleanContact(body = {}) {
