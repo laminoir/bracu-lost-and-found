@@ -37,7 +37,9 @@ router.post('/register', perVisitor, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(req.body.password, 10);
     const user = await User.create({ name: req.body.name.trim(), email, passwordHash });
     await sendVerification(user);
-    res.status(201).json({ message: 'Check your BRACU inbox for a verification link.' });
+    // Naming the address lets a student notice a typo: a wrong one only bounces
+    // back to the sending account, where they would never see it.
+    res.status(201).json({ message: `We sent a verification link to ${email}. Check that inbox and its Spam folder.` });
   } catch (err) {
     next(err);
   }

@@ -29,6 +29,8 @@ async function call(path, { method = 'GET', body, token } = {}) {
 async function newStudent(name, email) {
   const reg = await call('/auth/register', { method: 'POST', body: { name, email, password: 'password123' } });
   assert.equal(reg.status, 201);
+  assert.ok(reg.data.message.includes(email), 'the student is told which address the link went to');
+  assert.equal(outbox.at(-1).to, email, 'the link goes to the address that signed up');
 
   const login = await call('/auth/login', { method: 'POST', body: { email, password: 'password123' } });
   assert.equal(login.status, 403, 'unverified accounts cannot sign in');
