@@ -16,6 +16,9 @@ export function isBracuEmail(email) {
   return /^[^\s@]+@(g\.)?bracu\.ac\.bd$/i.test(email.trim());
 }
 
+export const PASSWORD_RULE = 'Password must be at least 8 characters.';
+export const isValidPassword = (password) => typeof password === 'string' && password.length >= 8;
+
 export function validateRegistration({ name, email, password } = {}) {
   const errors = [];
   if (typeof name !== 'string' || name.trim().length < 2) {
@@ -24,9 +27,7 @@ export function validateRegistration({ name, email, password } = {}) {
   if (!isBracuEmail(email)) {
     errors.push('Use your BRACU email (@bracu.ac.bd or @g.bracu.ac.bd).');
   }
-  if (typeof password !== 'string' || password.length < 8) {
-    errors.push('Password must be at least 8 characters.');
-  }
+  if (!isValidPassword(password)) errors.push(PASSWORD_RULE);
   return errors;
 }
 

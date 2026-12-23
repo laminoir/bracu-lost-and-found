@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
-import { requireAuth, signToken } from '../middleware/auth.js';
-import { validateRegistration } from '../validators.js';
+import { signToken } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/session.js';
+import { isValidPassword, PASSWORD_RULE, validateRegistration } from '../validators.js';
 import { hashToken, makeVerificationToken } from '../tokens.js';
 import { sendMail } from '../mailer.js';
 import { pointsFor } from '../points.js';
-import { perEmail, perVisitor } from '../middleware/limits.js';
+import { perEmail, perEmailReset, perVisitor } from '../middleware/limits.js';
 
 const router = Router();
 
@@ -83,6 +84,55 @@ router.post('/login', async (req, res, next) => {
       return res.status(403).json({ error: 'Verify your email first. Check your BRACU inbox.' });
     }
     res.json({ token: signToken(user.id), user: await publicUser(user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const RESET_TTL_MS = 60 * 60 * 1000;
+
+router.post('/forgot', perVisitor, perEmailReset, async (req, res, next) => {
+  try {
+    const user = await User.findOne({ email: String(req.body.email || '').trim().toLowerCase() });
+    if (user) {
+      const { token, hash, expires } = makeVerificationToken(RESET_TTL_MS);
+      user.resetTokenHash = hash;
+      user.resetExpires = expires;
+      await user.save();
+      // Not awaited: waiting would make real accounts answer noticeably slower.
+      sendMail({
+        to: user.email,
+        subject: 'Reset your BRACU Lost & Found password',
+        text: `Hi ${user.name},\n\nChoose a new password for BRACU Lost & Found:\n${clientOrigin()}/reset?token=${token}\n\nThis link works once and expires in 1 hour. If you did not ask for it, ignore this email and your password stays the same.`,
+      }).catch((e) => console.error('password reset email failed', e));
+    }
+    // Same answer either way, so this cannot be used to find which emails exist.
+    res.json({ message: 'If that email has an account, a reset link was sent. Check that inbox and its Spam folder.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/reset', perVisitor, async (req, res, next) => {
+  try {
+    if (!isValidPassword(req.body.password)) return res.status(400).json({ error: PASSWORD_RULE });
+    const passwordHash = await bcrypt.hash(req.body.password, 10);
+    // Checked and used up in one step, so a link can never work twice.
+    const user = await User.findOneAndUpdate(
+      { resetTokenHash: hashToken(req.body.token || ''), resetExpires: { $gt: new Date() } },
+      {
+        $set: {
+          passwordHash,
+          // Opening the emailed link also proves the address is theirs.
+          verified: true,
+          // Whole seconds, like the start time inside a session token.
+          passwordChangedAt: new Date(Math.floor(Date.now() / 1000) * 1000),
+        },
+        $unset: { resetTokenHash: 1, resetExpires: 1, verifyTokenHash: 1, verifyExpires: 1 },
+      },
+    );
+    if (!user) return res.status(400).json({ error: 'This link is invalid or has expired. Ask for a new one.' });
+    res.json({ message: 'Your password was changed.' });
   } catch (err) {
     next(err);
   }

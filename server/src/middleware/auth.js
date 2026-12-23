@@ -12,6 +12,7 @@ export function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     req.userId = payload.sub;
+    req.sessionStart = payload.iat * 1000;
     return next();
   } catch {
     return res.status(401).json({ error: 'Session expired. Sign in again.' });

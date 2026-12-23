@@ -35,6 +35,7 @@ Sample data only: the posts are made up, set at real BRAC University campus plac
 ## Features (working now)
 
 - Register with a BRACU email only (`@bracu.ac.bd` or `@g.bracu.ac.bd`) and **verify it by link** before you can sign in; passwords hashed with bcrypt, JWT sessions
+- **Forgotten password:** a one-time link sent to the account's email, valid for 1 hour; using it signs out every device
 - Report a lost or found item (category, place, date, description)
 - Browse, text-search, and filter by lost/found and category
 - Reporter contact details are shown only to signed-in students

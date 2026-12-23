@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import Notification from '../models/Notification.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/session.js';
 
 const router = Router();
 

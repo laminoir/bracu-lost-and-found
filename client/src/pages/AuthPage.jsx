@@ -96,6 +96,11 @@ export default function AuthPage({ mode }) {
           Send the verification link again
         </button>
       )}
+      {!isRegister && (
+        <p>
+          <Link to="/forgot">Forgot password?</Link>
+        </p>
+      )}
       <p className="muted">
         {isRegister ? (
           <>

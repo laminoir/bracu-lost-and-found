@@ -8,6 +8,8 @@ import Verify from './pages/Verify.jsx';
 import Home from './pages/Home.jsx';
 import ItemDetail from './pages/ItemDetail.jsx';
 import ReportItem from './pages/ReportItem.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import Leaderboard from './pages/Leaderboard.jsx';
 
@@ -91,6 +93,8 @@ export default function App() {
           />
           <Route path="/verify" element={<Verify />} />
           <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/forgot" element={<ForgotPassword />} />
+          <Route path="/reset" element={<ResetPassword />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>

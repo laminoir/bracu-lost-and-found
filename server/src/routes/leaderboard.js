@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import Reward from '../models/Reward.js';
 import User from '../models/User.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/session.js';
 
 const router = Router();
 

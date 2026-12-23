@@ -1,9 +1,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import Item from '../src/models/Item.js';
+import User from '../src/models/User.js';
 import { setTransport } from '../src/mailer.js';
 import Reward from '../src/models/Reward.js';
 
@@ -352,4 +354,59 @@ test('a claim made in time stops the handover', { timeout: 120000 }, async () =>
   await Item.updateOne({ _id: id }, { claimBy: new Date(Date.now() - 1000) });
   assert.equal((await call(`/items/${id}`)).data.item.unclaimed, false);
   assert.equal((await call(`/items/${id}/handover`, { method: 'PATCH', token: finder.token })).status, 409);
+});
+
+test('forgotten password: emailed link works once and ends old sessions', { timeout: 120000 }, async () => {
+  const email = 'forgetful@g.bracu.ac.bd';
+  const student = await newStudent('Forgetful', email);
+  const forgot = (address) => call('/auth/forgot', { method: 'POST', body: { email: address } });
+  const reset = (token, password) => call('/auth/reset', { method: 'POST', body: { token, password } });
+  const login = (password) => call('/auth/login', { method: 'POST', body: { email, password } });
+  const lastToken = () => outbox.at(-1).text.match(/\/reset\?token=(\w+)/)[1];
+
+  // An unknown address gets the same answer, and no email
+  const before = outbox.length;
+  const unknown = await forgot('nobody@g.bracu.ac.bd');
+  assert.equal(outbox.length, before);
+  const known = await forgot(email.toUpperCase());
+  assert.equal(known.status, 200);
+  assert.deepEqual(known.data, unknown.data);
+  assert.equal(outbox.length, before + 1);
+  assert.equal(outbox.at(-1).to, email);
+  const token = lastToken();
+
+  // Bad attempts change nothing and do not use up the link
+  assert.equal((await reset(token, 'short')).status, 400);
+  assert.equal((await reset('wrong', 'new-password-1')).status, 400);
+  assert.equal((await reset(undefined, 'new-password-1')).status, 400);
+  assert.equal((await login('password123')).status, 200);
+
+  // A session from before the reset
+  const { sub } = jwt.decode(student.token);
+  const oldSession = jwt.sign({ sub, iat: Math.floor(Date.now() / 1000) - 60 }, process.env.JWT_SECRET);
+  assert.equal((await call('/auth/me', { token: oldSession })).status, 200);
+
+  assert.equal((await reset(token, 'new-password-1')).status, 200);
+  assert.equal((await login('password123')).status, 401, 'the old password stops working');
+  const fresh = await login('new-password-1');
+  assert.equal(fresh.status, 200);
+  assert.equal((await call('/auth/me', { token: fresh.data.token })).status, 200);
+  assert.equal((await call('/auth/me', { token: oldSession })).status, 401);
+  assert.equal((await call('/items/mine', { token: oldSession })).status, 401);
+  assert.equal((await reset(token, 'new-password-2')).status, 400, 'a link works once');
+
+  // Expired links are refused
+  await forgot(email);
+  const expired = lastToken();
+  await User.updateOne({ email }, { resetExpires: new Date(Date.now() - 1000) });
+  assert.equal((await reset(expired, 'new-password-2')).status, 400);
+});
+
+test('forgotten password: resetting also verifies an unverified account', { timeout: 120000 }, async () => {
+  const email = 'unverified@g.bracu.ac.bd';
+  await call('/auth/register', { method: 'POST', body: { name: 'Unverified', email, password: 'password123' } });
+  await call('/auth/forgot', { method: 'POST', body: { email } });
+  const token = outbox.at(-1).text.match(/\/reset\?token=(\w+)/)[1];
+  assert.equal((await call('/auth/reset', { method: 'POST', body: { token, password: 'new-password-1' } })).status, 200);
+  assert.equal((await call('/auth/login', { method: 'POST', body: { email, password: 'new-password-1' } })).status, 200);
 });

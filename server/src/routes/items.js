@@ -6,7 +6,7 @@ import Claim from '../models/Claim.js';
 import Notification from '../models/Notification.js';
 import Reward from '../models/Reward.js';
 import { POINTS_PER_RETURN, pointsFor } from '../points.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/session.js';
 import { CATEGORIES, ITEM_TYPES, cleanContact, validateItem } from '../validators.js';
 import { MATCH_THRESHOLD, scoreMatch } from '../matching.js';
 

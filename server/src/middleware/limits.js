@@ -1,6 +1,6 @@
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 
-// Sign-up and resend both send an email, so they are limited to protect the
+// Sign-up, resend and password reset send an email, so they are limited to protect the
 // daily sending allowance and people's inboxes. Counts are kept in memory.
 const HOUR = 60 * 60 * 1000;
 
@@ -23,7 +23,12 @@ const visitor = (req) => ipKeyGenerator(req.get('cf-connecting-ip') || req.ip);
 export const perVisitor = limit({ limit: 30, keyGenerator: visitor });
 
 // Counted whether or not the account exists, so it reveals nothing.
-export const perEmail = limit({
-  limit: 3,
-  keyGenerator: (req) => String(req.body?.email || '').trim().toLowerCase(),
-});
+const emailLimit = () =>
+  limit({
+    limit: 3,
+    keyGenerator: (req) => String(req.body?.email || '').trim().toLowerCase(),
+  });
+
+export const perEmail = emailLimit();
+// Counted separately, so asking for verification links does not use these up.
+export const perEmailReset = emailLimit();
